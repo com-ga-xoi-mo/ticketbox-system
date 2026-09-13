@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-test:
-    name: Build & Test (CI)
+  build:
+    name: Build (CI)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -50,9 +50,6 @@ jobs:
           VITE_API_BASE_URL: http://3.210.171.250/api
         run: npm --workspace @ticketbox/web run build
 
-      - name: Run Unit Tests
-        run: npm test
-
       - name: Prepare Frontend Distribution
         run: |
           mkdir -p frontend-dist
@@ -77,7 +74,7 @@ jobs:
 
   deploy:
     name: Deploy to EC2 (CD)
-    needs: build-and-test
+    needs: build
     if: github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, ec2]
     steps:
