@@ -40,6 +40,10 @@ services:
       - .env
     ports:
       - "127.0.0.1:3000:3000"
+    volumes:
+      - ./dist:/app/dist:ro
+      - ./packages/api-types/dist:/app/packages/api-types/dist:ro
+      - ./prisma:/app/prisma:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,6 +57,10 @@ services:
     command: ["node", "dist/apps/worker/src/main.js"]
     env_file:
       - .env
+    volumes:
+      - ./dist:/app/dist:ro
+      - ./packages/api-types/dist:/app/packages/api-types/dist:ro
+      - ./prisma:/app/prisma:ro
     depends_on:
       api:
         condition: service_started

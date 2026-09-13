@@ -93,18 +93,16 @@ jobs:
           cp -r dist /home/ubuntu/ticketbox-system/
           cp -r packages/api-types/dist /home/ubuntu/ticketbox-system/packages/api-types/
           cp prisma/seed.cjs /home/ubuntu/ticketbox-system/prisma/ || true
+          cp nginx.conf /home/ubuntu/ticketbox-system/
+          cp docker-compose.prod.yml /home/ubuntu/ticketbox-system/
 
           cd /home/ubuntu/ticketbox-system
-
-          echo "Rebuilding backend image..."
-          docker compose -f docker-compose.prod.yml build
-          docker builder prune -a -f
 
           echo "Applying Prisma migrations..."
           docker compose -f docker-compose.prod.yml run --rm api npx prisma migrate deploy
 
           echo "Restarting API, Worker, Nginx..."
-          docker compose -f docker-compose.prod.yml up -d api worker nginx
+          docker compose -f docker-compose.prod.yml up -d --force-recreate api worker nginx
 
           echo "Containers status:"
           docker compose -f docker-compose.prod.yml ps
