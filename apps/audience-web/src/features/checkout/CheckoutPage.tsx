@@ -256,12 +256,12 @@ export function CheckoutPage() {
                           onClick={handleCreateOrder}
                           disabled={
                             isSubmitting ||
-                            (waitingRoomStatus.status !== 'ADMITTED' && waitingRoomStatus.status !== 'NOT_JOINED') ||
+                            waitingRoomStatus.status !== 'ADMITTED' ||
                             (waitingRoomStatus.status === 'ADMITTED' && !waitingRoomStatus.admissionToken)
                           }
                         >
                           {isSubmitting ? <Loader2 className="mr-2 animate-spin size-4" /> : null}
-                          {waitingRoomStatus.status === 'NOT_JOINED' ? 'Vào lại phòng chờ' : 'Tiếp tục đặt vé'}
+                          {waitingRoomStatus.status === 'ADMITTED' ? 'Tiếp tục đặt vé' : 'Đang trong hàng chờ'}
                         </Button>
                         <Button
                           variant="outline"

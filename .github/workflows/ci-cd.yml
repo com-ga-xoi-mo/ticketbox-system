@@ -1,0 +1,119 @@
+name: TicketBox CI/CD (Dev Branch)
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build & Test (CI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Rebuild native modules
+        run: npm rebuild bcrypt
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Build shared contracts (@ticketbox/api-types)
+        run: npm run build:api-types
+
+      - name: Build backend services (API & Worker)
+        run: npm run build
+
+      - name: Build Frontend Audience Web
+        env:
+          VITE_API_BASE_URL: http://3.210.171.250/api
+        run: npm --workspace @ticketbox/audience-web run build
+
+      - name: Build Frontend Admin Web
+        env:
+          VITE_API_BASE_URL: http://3.210.171.250/api
+        run: npm --workspace @ticketbox/web run build
+
+      - name: Run Unit Tests
+        run: npm test
+
+      - name: Prepare Frontend Distribution
+        run: |
+          mkdir -p frontend-dist
+          cp -r apps/audience-web/dist frontend-dist/audience
+          cp -r apps/web/dist frontend-dist/admin
+
+      - name: Bundle Seed Script
+        run: |
+          npx esbuild prisma/seed.ts --bundle --platform=node --target=node22 --external:@prisma/client --outfile=prisma/seed.cjs
+
+      - name: Upload Build Artifacts
+        if: github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          retention-days: 1
+          path: |
+            dist/
+            packages/api-types/dist/
+            frontend-dist/
+            prisma/seed.cjs
+
+  deploy:
+    name: Deploy to EC2 (CD)
+    needs: build-and-test
+    if: github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, ec2]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifacts
+
+      - name: Update Production Containers
+        run: |
+          echo "==> Updating production files..."
+          cp -r frontend-dist /home/ubuntu/ticketbox-system/
+          cp -r dist /home/ubuntu/ticketbox-system/
+          cp -r packages/api-types/dist /home/ubuntu/ticketbox-system/packages/api-types/
+          cp prisma/seed.cjs /home/ubuntu/ticketbox-system/prisma/ || true
+
+          cd /home/ubuntu/ticketbox-system
+
+          echo "Rebuilding backend image..."
+          docker compose -f docker-compose.prod.yml build
+          docker builder prune -a -f
+
+          echo "Applying Prisma migrations..."
+          docker compose -f docker-compose.prod.yml run --rm api npx prisma migrate deploy
+
+          echo "Restarting API, Worker, Nginx..."
+          docker compose -f docker-compose.prod.yml up -d api worker nginx
+
+          echo "Containers status:"
+          docker compose -f docker-compose.prod.yml ps
+
+      - name: Verify Health Endpoint
+        run: |
+          echo "Waiting 5s for API..."
+          sleep 5
+          curl -f -i "http://127.0.0.1/api/health"

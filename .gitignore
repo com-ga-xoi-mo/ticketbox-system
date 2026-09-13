@@ -88,3 +88,12 @@ opencode.json
 # MCP Playwright generated files
 .playwright-mcp/
 .playwright-mcp
+
+# SSH Keys & Credentials
+*.pem
+ticketbox-key.pem
+.env.production
+
+# Build artifacts
+frontend-dist/
+prisma/seed.cjs
